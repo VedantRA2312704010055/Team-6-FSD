@@ -12,6 +12,12 @@ const features = [
   { icon: '❤️', title: 'Easy to Use', desc: 'Designed for everyone, especially elderly users. Simple, clear, and accessible interface.', color: '#ffe4e6', iconColor: '#e11d48' },
 ];
 
+const TEAM_MEMBERS = [
+  { reg: 'RA2312704010055', name: 'Vedant Tiwari',   email: 'vt1646@srmist.edu.in', initials: 'VT' },
+  { reg: 'RA2312704010056', name: 'Prakhar Malviya', email: 'pm5667@srmist.edu.in', initials: 'PM' },
+  { reg: 'RA2312704010052', name: 'Salman',           email: 'as5043@srmist.edu.in', initials: 'SA' },
+];
+
 export default function Home() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'white' }}>
@@ -79,6 +85,149 @@ export default function Home() {
           ))}
         </div>
       </section>
+
+      {/* ── TEAM 6 SECTION ─────────────────────────────────────────────────────── */}
+      <section style={{
+        background: 'linear-gradient(135deg, #f8faff 0%, #eef2ff 100%)',
+        padding: '3.5rem 4rem',
+        borderTop: '1px solid #e2e8f0',
+      }}>
+        {/* Header */}
+        <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+            background: '#dbeafe', color: '#1d4ed8', borderRadius: 999,
+            padding: '0.3rem 1rem', fontSize: '0.82rem', fontWeight: 700,
+            marginBottom: '0.8rem', letterSpacing: '0.04em',
+          }}>
+            👥 TEAM 6 · SRM IST
+          </div>
+          <h2 style={{ fontSize: '1.8rem', color: '#1e293b', fontFamily: 'Poppins, sans-serif' }}>
+            Student Team Members Management
+          </h2>
+          <p style={{ color: '#64748b', marginTop: '0.5rem', fontSize: '0.9rem' }}>
+            MERN Stack Project — Add, view, and explore individual team member profiles.
+          </p>
+        </div>
+
+        {/* Navigation Buttons */}
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', marginBottom: '3rem' }}>
+          <Link
+            to="/team/add"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+              background: '#2563eb', color: 'white', padding: '0.7rem 1.6rem',
+              borderRadius: 10, fontWeight: 700, fontSize: '0.95rem',
+              textDecoration: 'none', transition: 'background 0.2s',
+              boxShadow: '0 4px 14px rgba(37,99,235,0.3)',
+            }}
+            onMouseEnter={e => e.currentTarget.style.background = '#1d4ed8'}
+            onMouseLeave={e => e.currentTarget.style.background = '#2563eb'}
+          >
+            ➕ Add Member
+          </Link>
+          <Link
+            to="/team/members"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+              background: 'white', color: '#2563eb', padding: '0.7rem 1.6rem',
+              borderRadius: 10, fontWeight: 700, fontSize: '0.95rem',
+              textDecoration: 'none', border: '2px solid #2563eb', transition: 'all 0.2s',
+            }}
+            onMouseEnter={e => { e.currentTarget.style.background = '#eff6ff'; }}
+            onMouseLeave={e => { e.currentTarget.style.background = 'white'; }}
+          >
+            📋 View Members
+          </Link>
+          <Link
+            to="/team"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '0.5rem',
+              background: 'white', color: '#475569', padding: '0.7rem 1.6rem',
+              borderRadius: 10, fontWeight: 700, fontSize: '0.95rem',
+              textDecoration: 'none', border: '2px solid #e2e8f0', transition: 'all 0.2s',
+            }}
+            onMouseEnter={e => { e.currentTarget.style.borderColor = '#94a3b8'; }}
+            onMouseLeave={e => { e.currentTarget.style.borderColor = '#e2e8f0'; }}
+          >
+            🏠 Team Home
+          </Link>
+        </div>
+
+        {/* Team Member Cards */}
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, 1fr)',
+          gap: '1.5rem',
+          maxWidth: 860,
+          margin: '0 auto 2rem',
+        }}>
+          {TEAM_MEMBERS.map((m, i) => (
+            <div
+              key={m.reg}
+              style={{
+                background: 'white',
+                borderRadius: 16,
+                padding: '1.8rem 1.5rem',
+                textAlign: 'center',
+                border: '1px solid #e2e8f0',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+                transition: 'all 0.2s',
+              }}
+              onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-4px)'; e.currentTarget.style.boxShadow = '0 8px 24px rgba(37,99,235,0.12)'; }}
+              onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = '0 2px 8px rgba(0,0,0,0.06)'; }}
+            >
+              {/* Avatar */}
+              <div style={{
+                width: 64, height: 64, borderRadius: '50%',
+                background: ['#dbeafe', '#dcfce7', '#fef3c7'][i],
+                color: ['#1d4ed8', '#15803d', '#b45309'][i],
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: '1.5rem', fontWeight: 800, margin: '0 auto 1rem',
+                fontFamily: 'Poppins, sans-serif',
+              }}>
+                {m.initials}
+              </div>
+              <h3 style={{ fontSize: '1rem', color: '#1e293b', marginBottom: '0.3rem', fontFamily: 'Poppins, sans-serif' }}>{m.name}</h3>
+              <p style={{ fontSize: '0.75rem', color: '#94a3b8', marginBottom: '0.5rem', fontWeight: 600, letterSpacing: '0.03em' }}>{m.reg}</p>
+              <a
+                href={`mailto:${m.email}`}
+                style={{ fontSize: '0.8rem', color: '#2563eb', textDecoration: 'none', fontWeight: 600 }}
+              >
+                {m.email}
+              </a>
+            </div>
+          ))}
+        </div>
+
+        {/* API Info strip */}
+        <div style={{
+          maxWidth: 860, margin: '0 auto',
+          background: '#1e293b', borderRadius: 14,
+          padding: '1.2rem 1.8rem',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          flexWrap: 'wrap', gap: '0.8rem',
+        }}>
+          <div style={{ color: 'rgba(255,255,255,0.7)', fontSize: '0.82rem', fontWeight: 600 }}>
+            API Endpoints
+          </div>
+          {[
+            { method: 'GET', path: '/api/members' },
+            { method: 'GET', path: '/api/members/:id' },
+            { method: 'POST', path: '/api/members' },
+          ].map((ep, i) => (
+            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <span style={{
+                background: ep.method === 'POST' ? '#16a34a' : '#2563eb',
+                color: 'white', fontSize: '0.7rem', fontWeight: 800,
+                padding: '0.15rem 0.5rem', borderRadius: 5, letterSpacing: '0.05em',
+              }}>{ep.method}</span>
+              <code style={{ color: '#94a3b8', fontSize: '0.82rem', fontFamily: 'monospace' }}>{ep.path}</code>
+            </div>
+          ))}
+        </div>
+      </section>
+      {/* ── END TEAM 6 SECTION ─────────────────────────────────────────────────── */}
 
       {/* CTA */}
       <section style={{ background: '#2563eb', padding: '3rem 2rem', textAlign: 'center' }}>
