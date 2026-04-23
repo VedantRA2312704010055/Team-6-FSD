@@ -34,6 +34,20 @@ const userSchema = new mongoose.Schema(
       weeklyReport: { type: Boolean, default: false },
       emailNotifications: { type: Boolean, default: true },
     },
+    emailVerified: {
+      type: Boolean,
+      default: true,
+    },
+    emailVerificationOtpHash: {
+      type: String,
+      select: false,
+      default: null,
+    },
+    emailVerificationOtpExpires: {
+      type: Date,
+      select: false,
+      default: null,
+    },
   },
   { timestamps: true }
 );

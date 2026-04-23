@@ -28,10 +28,20 @@ export const AuthProvider = ({ children }) => {
 
   const register = async (name, email, password) => {
     const res = await api.post('/auth/register', { name, email, password });
+    return res.data;
+  };
+
+  const verifyRegistrationOtp = async (email, otp) => {
+    const res = await api.post('/auth/verify-email', { email, otp });
     localStorage.setItem('token', res.data.token);
     localStorage.setItem('user', JSON.stringify(res.data.user));
     api.defaults.headers.common['Authorization'] = `Bearer ${res.data.token}`;
     setUser(res.data.user);
+    return res.data;
+  };
+
+  const resendRegistrationOtp = async (email) => {
+    const res = await api.post('/auth/resend-otp', { email });
     return res.data;
   };
 
@@ -48,7 +58,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, updateUser }}>
+    <AuthContext.Provider value={{ user, loading, login, register, verifyRegistrationOtp, resendRegistrationOtp, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

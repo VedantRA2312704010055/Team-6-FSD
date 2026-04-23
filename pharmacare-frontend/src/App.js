@@ -10,12 +10,17 @@ import Medicines from './pages/Medicines';
 import AddMedicine from './pages/AddMedicine';
 import Prescriptions from './pages/Prescriptions';
 import Profile from './pages/Profile';
+import ViewMembers from './pages/ViewMembers';
+import AddMember from './pages/AddMember';
+import MemberDetails from './pages/MemberDetails';
+import MedicineReminderAlarm from './components/MedicineReminderAlarm';
 import './index.css';
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <MedicineReminderAlarm />
         <Routes>
           {/* Public */}
           <Route path="/" element={<Home />} />
@@ -24,6 +29,9 @@ export default function App() {
 
           {/* Protected */}
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+          <Route path="/members" element={<ProtectedRoute><ViewMembers /></ProtectedRoute>} />
+          <Route path="/members/add" element={<ProtectedRoute><AddMember /></ProtectedRoute>} />
+          <Route path="/members/:id" element={<ProtectedRoute><MemberDetails /></ProtectedRoute>} />
           <Route path="/medicines" element={<ProtectedRoute><Medicines /></ProtectedRoute>} />
           <Route path="/medicines/add" element={<ProtectedRoute><AddMedicine /></ProtectedRoute>} />
           <Route path="/medicines/edit/:id" element={<ProtectedRoute><AddMedicine /></ProtectedRoute>} />

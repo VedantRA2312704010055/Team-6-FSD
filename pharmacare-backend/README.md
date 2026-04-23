@@ -36,6 +36,11 @@ cp .env.example .env
 # 3. Edit .env with your values:
 #    MONGO_URI=mongodb://localhost:27017/pharmacare
 #    JWT_SECRET=your_very_secret_key_here
+#    SMTP_HOST=smtp.gmail.com
+#    SMTP_PORT=587
+#    SMTP_USER=your_smtp_user
+#    SMTP_PASS=your_smtp_password_or_app_password
+#    SMTP_FROM=PharmaCare <no-reply@pharmacare.local>
 
 # 4. Start development server
 npm run dev
@@ -140,6 +145,22 @@ npm start
 - User-scoped data (users only see their own data)
 - File upload validation (type + size)
 - Input validation with express-validator
+
+---
+
+## 🔔 Reminder & Expiry Alerts
+
+### Medicine Time Alarm (Frontend)
+- The app checks medicine schedules in-browser every 30 seconds for logged-in users.
+- When `specificTime` matches the current time, it shows an in-app reminder popup and plays a short alarm tone.
+- If browser notification permission is granted, a desktop notification is also shown.
+- Alerts are sent once per medicine per minute slot per day to avoid repeat spam.
+
+### Expiry Email Alerts (Backend + SMTP)
+- The backend scheduler sends expiry emails starting exactly **3 days before expiry**.
+- It then sends **daily** reminders until the expiry date (inclusive).
+- Delivery is controlled by user notification settings: `expiryAlerts` and `emailNotifications` must both be enabled.
+- SMTP configuration is required in backend `.env`.
 
 ---
 

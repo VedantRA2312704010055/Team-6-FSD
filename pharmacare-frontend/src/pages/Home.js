@@ -1,5 +1,5 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 
@@ -13,6 +13,17 @@ const features = [
 ];
 
 export default function Home() {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.hash === '#features') {
+      const section = document.getElementById('features');
+      if (section) {
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, [location.hash]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', background: 'white' }}>
       <Navbar />
@@ -29,15 +40,15 @@ export default function Home() {
         minHeight: 280,
       }}>
         <div style={{ flex: 1, zIndex: 2 }}>
-          <h1 style={{ fontSize: '2.4rem', color: 'white', lineHeight: 1.25, marginBottom: '1rem', fontFamily: 'Poppins, sans-serif', fontWeight: 700 }}>
+          <h1 style={{ fontSize: '2.4rem', color: 'white', lineHeight: 1.2, marginBottom: '1rem', fontFamily: 'Poppins, sans-serif', fontWeight: 700 }}>
             Never Miss a Dose.<br />Never Use Expired<br />Medicine.
           </h1>
-          <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.95rem', marginBottom: '1.5rem', maxWidth: 380 }}>
+          <p style={{ color: 'rgba(255,255,255,0.85)', fontSize: '0.95rem', marginBottom: '1.5rem', maxWidth: 420 }}>
             PharmaCare helps you manage medicines, reminders, and prescriptions safely and easily. Take control of your health with confidence.
           </p>
-          <div style={{ display: 'flex', gap: '0.8rem' }}>
-            <Link to="/register" className="btn" style={{ background: 'white', color: '#2563eb', fontWeight: 700, padding: '0.65rem 1.5rem' }}>Get Started</Link>
-            <Link to="/login" className="btn" style={{ background: 'transparent', color: 'white', border: '1.5px solid rgba(255,255,255,0.5)', padding: '0.65rem 1.5rem' }}>Login</Link>
+          <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap' }}>
+            <Link to="/register" className="btn" style={{ background: 'white', color: '#2563eb', fontWeight: 700, padding: '0.7rem 1.5rem' }}>Get Started</Link>
+            <Link to="/login" className="btn" style={{ background: 'transparent', color: 'white', border: '1.5px solid rgba(255,255,255,0.55)', padding: '0.7rem 1.5rem' }}>Login</Link>
           </div>
         </div>
 

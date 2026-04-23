@@ -21,7 +21,7 @@ export default function Login() {
     setLoading(true);
     try {
       await login(email, password);
-      navigate('/dashboard');
+      navigate('/members');
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid email or password');
     } finally {
@@ -37,7 +37,7 @@ export default function Login() {
         </div>
         <div style={{ fontFamily: 'Poppins,sans-serif', fontWeight: 700, fontSize: '1.2rem', color: '#1e293b' }}>PharmaCare</div>
         <h1 style={{ fontSize: '1.5rem', marginTop: '0.8rem', color: '#1e293b' }}>Welcome Back</h1>
-        <p style={{ color: '#64748b', fontSize: '0.9rem' }}>Login to manage your medicines</p>
+        <p style={{ color: '#64748b', fontSize: '0.9rem' }}>Login to access your PharmaCare dashboard.</p>
       </div>
 
       <div className="card" style={{ width: '100%', maxWidth: 400, padding: '2rem' }}>

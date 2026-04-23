@@ -1,7 +1,9 @@
 const express = require('express');
 const { body, validationResult } = require('express-validator');
+const crypto = require('crypto');
 const User = require('../models/User');
 const { protect, generateToken } = require('../middleware/auth');
+const { isMailerConfigured, sendEmail } = require('../utils/mailer');
 
 const router = express.Router();
 
@@ -13,6 +15,11 @@ const handleValidationErrors = (req, res) => {
   }
   return null;
 };
+
+const generateOtp = () => `${Math.floor(100000 + Math.random() * 900000)}`;
+
+const hashOtp = (otp) => crypto.createHash('sha256').update(otp).digest('hex');
+const isProduction = String(process.env.NODE_ENV || '').toLowerCase() === 'production';
 
 // ─── POST /api/auth/register ──────────────────────────────────────────────────
 router.post(
@@ -28,19 +35,106 @@ router.post(
 
     try {
       const { name, email, password } = req.body;
-
-      // Check if user already exists
       const existing = await User.findOne({ email });
-      if (existing) {
+      if (existing && existing.emailVerified) {
         return res.status(400).json({ message: 'An account with this email already exists' });
       }
 
-      // Create user
-      const user = await User.create({ name, email, password });
-      const token = generateToken(user._id);
+      const otp = generateOtp();
+      const otpHash = hashOtp(otp);
+      const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
-      res.status(201).json({
-        message: 'Account created successfully',
+      if (existing && !existing.emailVerified) {
+        existing.name = name;
+        existing.password = password;
+        existing.emailVerificationOtpHash = otpHash;
+        existing.emailVerificationOtpExpires = otpExpiry;
+        await existing.save();
+      } else {
+        await User.create({
+          name,
+          email,
+          password,
+          emailVerified: false,
+          emailVerificationOtpHash: otpHash,
+          emailVerificationOtpExpires: otpExpiry,
+        });
+      }
+
+      const mailerReady = isMailerConfigured();
+      if (!mailerReady && isProduction) {
+        return res.status(500).json({
+          message: 'Email verification is not configured on server. Please contact admin.',
+        });
+      }
+
+      if (mailerReady) {
+        await sendEmail({
+          to: email,
+          subject: 'PharmaCare Email Verification OTP',
+          text: `Your OTP for PharmaCare registration is ${otp}. It is valid for 10 minutes.`,
+          html: `<p>Your OTP for PharmaCare registration is <strong>${otp}</strong>.</p><p>This OTP is valid for 10 minutes.</p>`,
+        });
+      }
+
+      res.status(200).json({
+        message: mailerReady
+          ? 'OTP sent to your email. Please verify to complete registration.'
+          : 'SMTP is not configured. Use the OTP shown below to verify your account in development mode.',
+        email,
+        ...(mailerReady ? {} : { devOtp: otp }),
+      });
+    } catch (err) {
+      console.error('Register error:', err);
+      res.status(500).json({ message: 'Server error during registration' });
+    }
+  }
+);
+
+// ─── POST /api/auth/verify-email ─────────────────────────────────────────────
+router.post(
+  '/verify-email',
+  [
+    body('email').isEmail().withMessage('Please enter a valid email').normalizeEmail(),
+    body('otp').isLength({ min: 6, max: 6 }).withMessage('OTP must be 6 digits'),
+  ],
+  async (req, res) => {
+    const validErr = handleValidationErrors(req, res);
+    if (validErr) return;
+
+    try {
+      const { email, otp } = req.body;
+      const user = await User.findOne({ email }).select('+emailVerificationOtpHash +emailVerificationOtpExpires');
+
+      if (!user) {
+        return res.status(404).json({ message: 'No account found for this email' });
+      }
+
+      if (user.emailVerified) {
+        return res.status(400).json({ message: 'Email is already verified. Please login.' });
+      }
+
+      if (!user.emailVerificationOtpHash || !user.emailVerificationOtpExpires) {
+        return res.status(400).json({ message: 'OTP not found. Please request a new OTP.' });
+      }
+
+      if (new Date() > user.emailVerificationOtpExpires) {
+        return res.status(400).json({ message: 'OTP has expired. Please request a new OTP.' });
+      }
+
+      const incomingHash = hashOtp(otp);
+      if (incomingHash !== user.emailVerificationOtpHash) {
+        return res.status(400).json({ message: 'Invalid OTP' });
+      }
+
+      user.emailVerified = true;
+      user.emailVerificationOtpHash = null;
+      user.emailVerificationOtpExpires = null;
+      await user.save();
+
+      const token = generateToken(user._id);
+      res.json({
+        message: 'Email verified successfully',
         token,
         user: {
           _id: user._id,
@@ -51,8 +145,62 @@ router.post(
         },
       });
     } catch (err) {
-      console.error('Register error:', err);
-      res.status(500).json({ message: 'Server error during registration' });
+      console.error('Verify email OTP error:', err);
+      res.status(500).json({ message: 'Server error verifying email' });
+    }
+  }
+);
+
+// ─── POST /api/auth/resend-otp ───────────────────────────────────────────────
+router.post(
+  '/resend-otp',
+  [body('email').isEmail().withMessage('Please enter a valid email').normalizeEmail()],
+  async (req, res) => {
+    const validErr = handleValidationErrors(req, res);
+    if (validErr) return;
+
+    try {
+      const { email } = req.body;
+      const user = await User.findOne({ email }).select('+emailVerificationOtpHash +emailVerificationOtpExpires');
+
+      if (!user) {
+        return res.status(404).json({ message: 'No account found for this email' });
+      }
+
+      if (user.emailVerified) {
+        return res.status(400).json({ message: 'Email is already verified. Please login.' });
+      }
+
+      const otp = generateOtp();
+      user.emailVerificationOtpHash = hashOtp(otp);
+      user.emailVerificationOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
+      await user.save();
+
+      const mailerReady = isMailerConfigured();
+      if (!mailerReady && isProduction) {
+        return res.status(500).json({
+          message: 'Email verification is not configured on server. Please contact admin.',
+        });
+      }
+
+      if (mailerReady) {
+        await sendEmail({
+          to: email,
+          subject: 'PharmaCare Email Verification OTP (Resent)',
+          text: `Your OTP for PharmaCare registration is ${otp}. It is valid for 10 minutes.`,
+          html: `<p>Your OTP for PharmaCare registration is <strong>${otp}</strong>.</p><p>This OTP is valid for 10 minutes.</p>`,
+        });
+      }
+
+      res.json({
+        message: mailerReady
+          ? 'OTP resent successfully'
+          : 'SMTP is not configured. OTP regenerated for development mode.',
+        ...(mailerReady ? {} : { devOtp: otp }),
+      });
+    } catch (err) {
+      console.error('Resend OTP error:', err);
+      res.status(500).json({ message: 'Server error resending OTP' });
     }
   }
 );
@@ -75,6 +223,10 @@ router.post(
       const user = await User.findOne({ email }).select('+password');
       if (!user) {
         return res.status(401).json({ message: 'Invalid email or password' });
+      }
+
+      if (!user.emailVerified) {
+        return res.status(401).json({ message: 'Please verify your email with OTP before login' });
       }
 
       // Compare password

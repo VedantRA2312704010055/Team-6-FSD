@@ -9,6 +9,8 @@ export default function Prescriptions() {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [pendingFile, setPendingFile] = useState(null);
+  const [uploadMeta, setUploadMeta] = useState({ doctor: '', prescriptionDate: '' });
   const fileRef = useRef();
 
   const fetchPrescriptions = async () => {
@@ -21,7 +23,7 @@ export default function Prescriptions() {
 
   useEffect(() => { fetchPrescriptions(); }, []);
 
-  const handleUpload = async (e) => {
+  const handleFileSelect = (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
@@ -29,13 +31,33 @@ export default function Prescriptions() {
     if (!allowedTypes.includes(file.type)) return setError('Only PDF, JPG, PNG files are allowed');
     if (file.size > 5 * 1024 * 1024) return setError('File size must be less than 5MB');
 
+    setError('');
+    setSuccess('');
+    setPendingFile(file);
+  };
+
+  const handleUpload = async () => {
+    if (!pendingFile) return;
+    if (!uploadMeta.doctor.trim()) {
+      setError('Doctor name is required');
+      return;
+    }
+    if (!uploadMeta.prescriptionDate) {
+      setError('Prescription date is required');
+      return;
+    }
+
     setUploading(true); setError(''); setSuccess('');
     const formData = new FormData();
-    formData.append('prescription', file);
+    formData.append('prescription', pendingFile);
+    formData.append('doctor', uploadMeta.doctor.trim());
+    formData.append('prescriptionDate', uploadMeta.prescriptionDate);
 
     try {
       await api.post('/prescriptions', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       setSuccess('Prescription uploaded successfully!');
+      setPendingFile(null);
+      setUploadMeta({ doctor: '', prescriptionDate: '' });
       fetchPrescriptions();
     } catch (err) {
       setError(err.response?.data?.message || 'Upload failed. Please try again.');
@@ -53,27 +75,24 @@ export default function Prescriptions() {
     } catch (e) { alert('Failed to delete prescription.'); }
   };
 
-  const handleView = async (id) => {
-    try {
-      const res = await api.get(`/prescriptions/${id}/view`, { responseType: 'blob' });
-      const url = URL.createObjectURL(new Blob([res.data]));
-      window.open(url, '_blank');
-    } catch (e) { alert('Failed to open file.'); }
-  };
-
   const handleDownload = async (id, filename) => {
     try {
       const res = await api.get(`/prescriptions/${id}/download`, { responseType: 'blob' });
       const url = URL.createObjectURL(new Blob([res.data]));
       const a = document.createElement('a');
       a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
     } catch (e) { alert('Failed to download file.'); }
   };
 
   const totalSize = prescriptions.reduce((sum, p) => sum + (p.size || 0), 0);
   const fmtSize = (bytes) => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(0)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB').replace(/\//g, '/') : '-';
-  const thisMonth = prescriptions.filter(p => new Date(p.uploadDate).getMonth() === new Date().getMonth()).length;
+  const now = new Date();
+  const thisMonth = prescriptions.filter((p) => {
+    const uploadDate = new Date(p.uploadDate);
+    return uploadDate.getMonth() === now.getMonth() && uploadDate.getFullYear() === now.getFullYear();
+  }).length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
@@ -87,11 +106,57 @@ export default function Prescriptions() {
           <button className="btn btn-primary" onClick={() => fileRef.current?.click()} disabled={uploading}>
             📤 {uploading ? 'Uploading...' : 'Upload Prescription'}
           </button>
-          <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png" style={{ display: 'none' }} onChange={handleUpload} />
+          <input ref={fileRef} type="file" accept=".pdf,.jpg,.jpeg,.png" style={{ display: 'none' }} onChange={handleFileSelect} />
         </div>
 
         {error && <div className="alert alert-error">{error}</div>}
         {success && <div className="alert alert-success">✓ {success}</div>}
+
+        {pendingFile && (
+          <div className="card" style={{ padding: '1.2rem', marginBottom: '1.2rem' }}>
+            <h3 style={{ fontSize: '0.95rem', marginBottom: '0.8rem', color: '#1e293b' }}>Complete Prescription Details</h3>
+            <p style={{ fontSize: '0.82rem', color: '#64748b', marginBottom: '0.8rem' }}>
+              File selected: <strong>{pendingFile.name}</strong>
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem' }}>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Doctor Name</label>
+                <input
+                  className="form-input no-icon"
+                  type="text"
+                  placeholder="e.g. Dr. Sharma"
+                  value={uploadMeta.doctor}
+                  onChange={(e) => setUploadMeta((prev) => ({ ...prev, doctor: e.target.value }))}
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label>Prescription Date</label>
+                <input
+                  className="form-input no-icon"
+                  type="date"
+                  value={uploadMeta.prescriptionDate}
+                  onChange={(e) => setUploadMeta((prev) => ({ ...prev, prescriptionDate: e.target.value }))}
+                />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '0.6rem', marginTop: '0.9rem' }}>
+              <button className="btn btn-primary" onClick={handleUpload} disabled={uploading}>
+                {uploading ? 'Uploading...' : 'Upload Now'}
+              </button>
+              <button
+                className="btn btn-outline"
+                onClick={() => {
+                  setPendingFile(null);
+                  setUploadMeta({ doctor: '', prescriptionDate: '' });
+                  if (fileRef.current) fileRef.current.value = '';
+                }}
+                disabled={uploading}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Stats */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
@@ -153,7 +218,7 @@ export default function Prescriptions() {
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                           <span style={{ fontSize: '1.1rem' }}>📄</span>
-                          <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>{p.filename}</span>
+                          <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>{p.originalName || p.filename}</span>
                         </div>
                       </td>
                       <td style={{ fontSize: '0.85rem' }}>{p.doctor || 'N/A'}</td>
@@ -162,10 +227,7 @@ export default function Prescriptions() {
                       <td style={{ fontSize: '0.85rem' }}>{fmtSize(p.size || 0)}</td>
                       <td>
                         <div style={{ display: 'flex', gap: '0.3rem' }}>
-                          <button className="action-btn view" onClick={() => handleView(p._id)} title="View">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-                          </button>
-                          <button className="action-btn download" onClick={() => handleDownload(p._id, p.filename)} title="Download">
+                          <button className="action-btn download" onClick={() => handleDownload(p._id, p.originalName || p.filename)} title="Download">
                             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                           </button>
                           <button className="action-btn delete" onClick={() => handleDelete(p._id)} title="Delete">

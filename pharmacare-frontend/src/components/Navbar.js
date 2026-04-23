@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const PharmIcon = () => (
@@ -13,8 +13,20 @@ const PharmIcon = () => (
 export default function Navbar({ authenticated }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => { logout(); navigate('/'); };
+
+  const handleFeaturesClick = (e) => {
+    if (location.pathname === '/') {
+      e.preventDefault();
+      const section = document.getElementById('features');
+      if (section) {
+        section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+      window.history.replaceState(null, '', '/#features');
+    }
+  };
 
   if (authenticated) {
     return (
@@ -25,6 +37,7 @@ export default function Navbar({ authenticated }) {
         </Link>
         <div className="navbar-links">
           <NavLink to="/dashboard" className={({ isActive }) => isActive ? 'active' : ''}>Dashboard</NavLink>
+          <NavLink to="/members" className={({ isActive }) => isActive ? 'active' : ''}>Members</NavLink>
           <NavLink to="/medicines" className={({ isActive }) => isActive ? 'active' : ''}>Medicines</NavLink>
           <NavLink to="/prescriptions" className={({ isActive }) => isActive ? 'active' : ''}>Prescriptions</NavLink>
           <NavLink to="/profile" className="user-name">
@@ -51,9 +64,7 @@ export default function Navbar({ authenticated }) {
         PharmaCare
       </Link>
       <div className="navbar-links">
-        <Link to="/#features">Features</Link>
-        <Link to="/login">Login</Link>
-        <Link to="/register" className="btn btn-primary">Get Started</Link>
+        <Link to="/#features" onClick={handleFeaturesClick}>Features</Link>
       </div>
     </nav>
   );

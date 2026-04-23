@@ -8,11 +8,15 @@ const EyeIcon = ({ open }) => open
 
 export default function Register() {
   const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
+  const [otp, setOtp] = useState('');
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [otpStage, setOtpStage] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [showCp, setShowCp] = useState(false);
+  const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { register } = useAuth();
+  const { register, verifyRegistrationOtp, resendRegistrationOtp } = useAuth();
   const navigate = useNavigate();
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
@@ -20,14 +24,59 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setSuccess('');
     if (form.password.length < 6) return setError('Password must be at least 6 characters');
     if (form.password !== form.confirmPassword) return setError('Passwords do not match');
     setLoading(true);
     try {
-      await register(form.name, form.email, form.password);
-      navigate('/dashboard');
+      const data = await register(form.name, form.email, form.password);
+      setPendingEmail(form.email);
+      setOtpStage(true);
+      if (data?.devOtp) {
+        setSuccess(`SMTP not configured. Use OTP: ${data.devOtp}`);
+      } else {
+        setSuccess('OTP sent to your email. Enter it below to verify your account.');
+      }
     } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed. Please try again.');
+      setError(
+        err.response?.data?.message
+          || 'Registration failed. Could not reach server. Check backend is running and CORS/API URL settings.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    if (otp.length !== 6) return setError('Please enter the 6-digit OTP');
+
+    setLoading(true);
+    try {
+      await verifyRegistrationOtp(pendingEmail, otp);
+      navigate('/members');
+    } catch (err) {
+      setError(err.response?.data?.message || 'OTP verification failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setError('');
+    setSuccess('');
+    setLoading(true);
+    try {
+      const data = await resendRegistrationOtp(pendingEmail || form.email);
+      if (data?.devOtp) {
+        setSuccess(`New development OTP: ${data.devOtp}`);
+      } else {
+        setSuccess('A new OTP has been sent to your email.');
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Unable to resend OTP.');
     } finally {
       setLoading(false);
     }
@@ -45,8 +94,10 @@ export default function Register() {
       </div>
 
       <div className="card" style={{ width: '100%', maxWidth: 440, padding: '2rem' }}>
+        {success && <div className="alert alert-success">{success}</div>}
         {error && <div className="alert alert-error">{error}</div>}
-        <form onSubmit={handleSubmit}>
+        {!otpStage ? (
+          <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label>Full Name</label>
             <div className="input-wrap">
@@ -92,7 +143,36 @@ export default function Register() {
           <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', justifyContent: 'center' }} disabled={loading}>
             {loading ? 'Creating Account...' : 'Create Account'}
           </button>
-        </form>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyOtp}>
+            <div className="form-group">
+              <label>Email</label>
+              <input className="form-input no-icon" type="email" value={pendingEmail} disabled />
+            </div>
+            <div className="form-group">
+              <label>Enter OTP</label>
+              <input
+                className="form-input no-icon"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="6-digit OTP"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                required
+              />
+            </div>
+
+            <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', justifyContent: 'center', marginBottom: '0.7rem' }} disabled={loading}>
+              {loading ? 'Verifying OTP...' : 'Verify OTP'}
+            </button>
+
+            <button type="button" className="btn btn-outline" style={{ width: '100%', padding: '0.75rem', fontSize: '0.95rem', justifyContent: 'center' }} disabled={loading} onClick={handleResendOtp}>
+              Resend OTP
+            </button>
+          </form>
+        )}
         <div style={{ textAlign: 'center', margin: '1.2rem 0', color: '#94a3b8', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
           <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e2e8f0' }} /> or <hr style={{ flex: 1, border: 'none', borderTop: '1px solid #e2e8f0' }} />
         </div>

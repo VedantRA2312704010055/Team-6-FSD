@@ -55,6 +55,21 @@ router.post('/', upload.single('prescription'), handleUploadError, async (req, r
 
     const { doctor, prescriptionDate } = req.body;
 
+    if (!doctor || !doctor.trim()) {
+      if (req.file && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      return res.status(400).json({ message: 'Doctor name is required' });
+    }
+
+    const parsedPrescriptionDate = new Date(prescriptionDate);
+    if (!prescriptionDate || Number.isNaN(parsedPrescriptionDate.getTime())) {
+      if (req.file && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+      return res.status(400).json({ message: 'Valid prescription date is required' });
+    }
+
     const prescription = await Prescription.create({
       user: req.user._id,
       filename: req.file.filename,
@@ -62,8 +77,8 @@ router.post('/', upload.single('prescription'), handleUploadError, async (req, r
       filePath: req.file.path,
       mimeType: req.file.mimetype,
       size: req.file.size,
-      doctor: doctor || '',
-      prescriptionDate: prescriptionDate ? new Date(prescriptionDate) : null,
+      doctor: doctor.trim(),
+      prescriptionDate: parsedPrescriptionDate,
       uploadDate: new Date(),
     });
 

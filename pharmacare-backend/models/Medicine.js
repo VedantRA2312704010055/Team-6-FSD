@@ -54,6 +54,11 @@ const medicineSchema = new mongoose.Schema(
         type: Date,
       },
     ],
+    expiryAlertSentDates: [
+      {
+        type: Date,
+      },
+    ],
   },
   { timestamps: true }
 );

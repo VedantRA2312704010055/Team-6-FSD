@@ -47,7 +47,7 @@ export default function AddMedicine() {
     setError(''); setSuccess('');
     if (!form.name.trim()) return setError('Medicine name is required');
     if (!form.startDate || !form.endDate || !form.expiryDate) return setError('All date fields are required');
-    if (new Date(form.endDate) < new Date(form.startDate)) return setError('End date must be after start date');
+    if (new Date(form.endDate) <= new Date(form.startDate)) return setError('End date must be after start date');
 
     setLoading(true);
     try {

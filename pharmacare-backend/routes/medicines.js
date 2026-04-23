@@ -2,6 +2,7 @@ const express = require('express');
 const { body, param, validationResult } = require('express-validator');
 const Medicine = require('../models/Medicine');
 const { protect } = require('../middleware/auth');
+const { runExpiryCheck } = require('../services/expiryNotifier');
 
 const router = express.Router();
 
@@ -63,6 +64,40 @@ router.get('/', async (req, res) => {
   }
 });
 
+// ─── GET /api/medicines/stats/summary ────────────────────────────────────────
+// Get stats summary for dashboard
+router.get('/stats/summary', async (req, res) => {
+  try {
+    const medicines = await Medicine.find({ user: req.user._id });
+    const now = new Date();
+
+    const total = medicines.length;
+    const activeToday = medicines.filter(
+      m => new Date(m.startDate) <= now && new Date(m.endDate) >= now
+    ).length;
+    const expiringSoon = medicines.filter(m => {
+      const days = Math.ceil((new Date(m.expiryDate) - now) / (1000 * 60 * 60 * 24));
+      return days >= 0 && days <= 30;
+    }).length;
+
+    // Simple adherence: % taken today out of active
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const takenToday = medicines.filter(m => {
+      const lastTaken = m.takenDates.length > 0
+        ? new Date(m.takenDates[m.takenDates.length - 1])
+        : null;
+      if (!lastTaken) return false;
+      lastTaken.setHours(0, 0, 0, 0);
+      return lastTaken.getTime() === today.getTime();
+    }).length;
+
+    res.json({ total, activeToday, expiringSoon, takenToday });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error fetching stats' });
+  }
+});
+
 // ─── GET /api/medicines/:id ───────────────────────────────────────────────────
 // Get single medicine
 router.get('/:id', async (req, res) => {
@@ -110,6 +145,10 @@ router.post('/', medicineValidation, async (req, res) => {
       notes: notes || '',
     });
 
+    runExpiryCheck().catch((checkErr) => {
+      console.error('Immediate expiry check failed after create:', checkErr.message);
+    });
+
     res.status(201).json(medicine);
   } catch (err) {
     console.error('Create medicine error:', err);
@@ -151,6 +190,10 @@ router.put('/:id', medicineValidation, async (req, res) => {
     if (!medicine) {
       return res.status(404).json({ message: 'Medicine not found' });
     }
+
+    runExpiryCheck().catch((checkErr) => {
+      console.error('Immediate expiry check failed after update:', checkErr.message);
+    });
 
     res.json(medicine);
   } catch (err) {
@@ -202,50 +245,31 @@ router.post('/:id/taken', async (req, res) => {
       return res.status(404).json({ message: 'Medicine not found' });
     }
 
-    // Add today's date to takenDates
+    // Add today's date only once
     const now = new Date();
-    medicine.takenDates.push(now);
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const alreadyTakenToday = medicine.takenDates.some((d) => {
+      const date = new Date(d);
+      date.setHours(0, 0, 0, 0);
+      return date.getTime() === startOfToday.getTime();
+    });
+
+    if (!alreadyTakenToday) {
+      medicine.takenDates.push(now);
+    }
+
     medicine.takenToday = true;
     await medicine.save();
 
-    res.json({ message: 'Medicine marked as taken', medicine });
+    res.json({
+      message: alreadyTakenToday ? 'Medicine already marked as taken today' : 'Medicine marked as taken',
+      medicine,
+    });
   } catch (err) {
     console.error('Mark taken error:', err);
     res.status(500).json({ message: 'Server error marking medicine as taken' });
-  }
-});
-
-// ─── GET /api/medicines/stats/summary ────────────────────────────────────────
-// Get stats summary for dashboard
-router.get('/stats/summary', async (req, res) => {
-  try {
-    const medicines = await Medicine.find({ user: req.user._id });
-    const now = new Date();
-
-    const total = medicines.length;
-    const activeToday = medicines.filter(
-      m => new Date(m.startDate) <= now && new Date(m.endDate) >= now
-    ).length;
-    const expiringSoon = medicines.filter(m => {
-      const days = Math.ceil((new Date(m.expiryDate) - now) / (1000 * 60 * 60 * 24));
-      return days >= 0 && days <= 30;
-    }).length;
-
-    // Simple adherence: % taken today out of active
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const takenToday = medicines.filter(m => {
-      const lastTaken = m.takenDates.length > 0
-        ? new Date(m.takenDates[m.takenDates.length - 1])
-        : null;
-      if (!lastTaken) return false;
-      lastTaken.setHours(0, 0, 0, 0);
-      return lastTaken.getTime() === today.getTime();
-    }).length;
-
-    res.json({ total, activeToday, expiringSoon, takenToday });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error fetching stats' });
   }
 });
 

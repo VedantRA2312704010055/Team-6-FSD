@@ -6,14 +6,127 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import api from '../services/api';
 
-const weekData = [
-  { day: 'Mon', taken: 2, missed: 0 }, { day: 'Tue', taken: 1.5, missed: 0.5 },
-  { day: 'Wed', taken: 2, missed: 0 }, { day: 'Thu', taken: 1.5, missed: 0 },
-  { day: 'Fri', taken: 2, missed: 0 }, { day: 'Sat', taken: 1, missed: 1 },
-  { day: 'Sun', taken: 1.5, missed: 0.5 },
-];
-const pieData = [{ name: 'Taken', value: 85 }, { name: 'Missed', value: 15 }];
 const PIE_COLORS = ['#2563eb', '#ef4444'];
+
+function startOfDay(date) {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
+function endOfDay(date) {
+  const d = new Date(date);
+  d.setHours(23, 59, 59, 999);
+  return d;
+}
+
+function dayKey(date) {
+  return startOfDay(date).toISOString().slice(0, 10);
+}
+
+function getTakenDaySet(medicine) {
+  return new Set((medicine.takenDates || []).map((d) => dayKey(new Date(d))));
+}
+
+function buildWeeklyMetrics(medicines) {
+  const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const today = startOfDay(new Date());
+  const days = [];
+
+  for (let i = 6; i >= 0; i -= 1) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    days.push(d);
+  }
+
+  let totalTaken = 0;
+  let totalExpected = 0;
+
+  const chartData = days.map((d) => {
+    const dayStart = startOfDay(d);
+    const dayEnd = endOfDay(d);
+    const key = dayKey(d);
+    let expected = 0;
+    let taken = 0;
+
+    medicines.forEach((m) => {
+      const medStart = startOfDay(new Date(m.startDate));
+      const medEnd = endOfDay(new Date(m.endDate));
+      if (medStart <= dayEnd && medEnd >= dayStart) {
+        expected += 1;
+        if (getTakenDaySet(m).has(key)) {
+          taken += 1;
+        }
+      }
+    });
+
+    const missed = Math.max(0, expected - taken);
+    totalExpected += expected;
+    totalTaken += taken;
+
+    return {
+      day: labels[d.getDay()],
+      taken,
+      missed,
+    };
+  });
+
+  return {
+    chartData,
+    totalTaken,
+    totalExpected,
+    adherenceRate: totalExpected > 0 ? Math.round((totalTaken / totalExpected) * 100) : null,
+  };
+}
+
+function buildOverallCompliance(medicines) {
+  const today = startOfDay(new Date());
+  let totalExpected = 0;
+  let totalTaken = 0;
+
+  medicines.forEach((m) => {
+    const medStart = startOfDay(new Date(m.startDate));
+    const medEndRaw = startOfDay(new Date(m.endDate));
+    const medEnd = medEndRaw > today ? today : medEndRaw;
+
+    if (medStart > medEnd) {
+      return;
+    }
+
+    const expectedDays = Math.floor((medEnd - medStart) / (1000 * 60 * 60 * 24)) + 1;
+    totalExpected += expectedDays;
+
+    const takenInRange = Array.from(getTakenDaySet(m)).filter((k) => {
+      const d = startOfDay(new Date(k));
+      return d >= medStart && d <= medEnd;
+    }).length;
+
+    totalTaken += Math.min(takenInRange, expectedDays);
+  });
+
+  const totalMissed = Math.max(0, totalExpected - totalTaken);
+  return {
+    totalExpected,
+    totalTaken,
+    totalMissed,
+    pieData: totalExpected > 0
+      ? [
+          { name: 'Taken', value: totalTaken },
+          { name: 'Missed', value: totalMissed },
+        ]
+      : [],
+  };
+}
+
+function getNextRefillDays(medicines) {
+  const now = new Date();
+  const candidates = medicines
+    .map((m) => Math.ceil((new Date(m.expiryDate) - now) / (1000 * 60 * 60 * 24)))
+    .filter((d) => d >= 0)
+    .sort((a, b) => a - b);
+
+  return candidates.length ? candidates[0] : null;
+}
 
 function daysLeft(expiryDate) {
   const diff = new Date(expiryDate) - new Date();
@@ -29,7 +142,7 @@ function ExpiryBadge({ days }) {
 export default function Dashboard() {
   const { user } = useAuth();
   const [medicines, setMedicines] = useState([]);
-  const [stats, setStats] = useState({ total: 0, takenToday: 0, totalToday: 0, adherence: 85, nextRefill: 5 });
+  const [stats, setStats] = useState({ total: 0, totalToday: 0 });
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -45,6 +158,10 @@ export default function Dashboard() {
     };
     fetchData();
   }, []);
+
+  const weekly = buildWeeklyMetrics(medicines);
+  const overall = buildOverallCompliance(medicines);
+  const nextRefillDays = getNextRefillDays(medicines);
 
   const todayMeds = medicines.filter(m => {
     const now = new Date();
@@ -81,9 +198,27 @@ export default function Dashboard() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '1rem', marginBottom: '1.5rem' }}>
           {[
             { label: 'Total Medicines', value: loading ? '...' : stats.total, icon: '💊', color: '#dbeafe', dot: '#2563eb' },
-            { label: 'This Week', value: `${stats.takenToday}/21`, icon: '✓', color: '#dcfce7', dot: '#16a34a' },
-            { label: 'Adherence Rate', value: '85%', icon: '📈', color: '#ede9fe', dot: '#7c3aed' },
-            { label: 'Next Refill', value: '5 days', icon: '📅', color: '#fef3c7', dot: '#d97706' },
+            {
+              label: 'This Week',
+              value: weekly.totalExpected > 0 ? `${weekly.totalTaken}/${weekly.totalExpected}` : '-',
+              icon: '✓',
+              color: '#dcfce7',
+              dot: '#16a34a',
+            },
+            {
+              label: 'Adherence Rate',
+              value: weekly.adherenceRate !== null ? `${weekly.adherenceRate}%` : '-',
+              icon: '📈',
+              color: '#ede9fe',
+              dot: '#7c3aed',
+            },
+            {
+              label: 'Next Refill',
+              value: nextRefillDays !== null ? `${nextRefillDays} days` : '-',
+              icon: '📅',
+              color: '#fef3c7',
+              dot: '#d97706',
+            },
           ].map((s, i) => (
             <div key={i} className="stat-card">
               <div>
@@ -102,15 +237,21 @@ export default function Dashboard() {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.8fr', gap: '1.2rem', marginBottom: '1.5rem' }}>
           <div className="card" style={{ padding: '1.4rem' }}>
             <h3 style={{ fontSize: '0.95rem', marginBottom: '1rem', color: '#1e293b' }}>📈 Weekly Adherence</h3>
-            <ResponsiveContainer width="100%" height={160}>
-              <BarChart data={weekData} barSize={14} barGap={2}>
-                <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius: 8, border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', fontSize: 12 }} />
-                <Bar dataKey="taken" fill="#2563eb" radius={[4, 4, 0, 0]} name="Taken" />
-                <Bar dataKey="missed" fill="#ef4444" radius={[4, 4, 0, 0]} name="Missed" />
-              </BarChart>
-            </ResponsiveContainer>
+            {weekly.totalExpected === 0 ? (
+              <div style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem', color: '#94a3b8', fontWeight: 700 }}>
+                -
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={160}>
+                <BarChart data={weekly.chartData} barSize={14} barGap={2}>
+                  <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={{ borderRadius: 8, border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', fontSize: 12 }} />
+                  <Bar dataKey="taken" fill="#2563eb" radius={[4, 4, 0, 0]} name="Taken" />
+                  <Bar dataKey="missed" fill="#ef4444" radius={[4, 4, 0, 0]} name="Missed" />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
             <div style={{ display: 'flex', gap: '1rem', marginTop: '0.5rem', justifyContent: 'center' }}>
               {[['#2563eb', 'Taken'], ['#ef4444', 'Missed']].map(([c, l]) => (
                 <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.78rem', color: '#64748b' }}>
@@ -122,15 +263,24 @@ export default function Dashboard() {
           <div className="card" style={{ padding: '1.4rem' }}>
             <h3 style={{ fontSize: '0.95rem', marginBottom: '0.8rem', color: '#1e293b' }}>⏱ Overall Compliance</h3>
             <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-              <ResponsiveContainer width={130} height={130}>
-                <PieChart>
-                  <Pie data={pieData} cx={60} cy={60} innerRadius={38} outerRadius={58} dataKey="value" startAngle={90} endAngle={-270}>
-                    {pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i]} />)}
-                  </Pie>
-                </PieChart>
-              </ResponsiveContainer>
+              {overall.totalExpected === 0 ? (
+                <div style={{ width: 130, height: 130, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2rem', color: '#94a3b8', fontWeight: 700 }}>
+                  -
+                </div>
+              ) : (
+                <ResponsiveContainer width={130} height={130}>
+                  <PieChart>
+                    <Pie data={overall.pieData} cx={60} cy={60} innerRadius={38} outerRadius={58} dataKey="value" startAngle={90} endAngle={-270}>
+                      {overall.pieData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i]} />)}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
               <div>
-                {[['#2563eb', 'Taken', '85%'], ['#ef4444', 'Missed', '15%']].map(([c, l, v]) => (
+                {[
+                  ['#2563eb', 'Taken', overall.totalExpected > 0 ? `${Math.round((overall.totalTaken / overall.totalExpected) * 100)}%` : '-'],
+                  ['#ef4444', 'Missed', overall.totalExpected > 0 ? `${Math.round((overall.totalMissed / overall.totalExpected) * 100)}%` : '-'],
+                ].map(([c, l, v]) => (
                   <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: '0.85rem' }}>
                     <div style={{ width: 10, height: 10, borderRadius: '50%', background: c, flexShrink: 0 }}></div>
                     <span style={{ color: '#64748b' }}>{l}</span>

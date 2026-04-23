@@ -7,12 +7,36 @@ require('dotenv').config();
 const authRoutes = require('./routes/auth');
 const medicineRoutes = require('./routes/medicines');
 const prescriptionRoutes = require('./routes/prescriptions');
+const memberRoutes = require('./routes/members');
+const memberLookupRoutes = require('./routes/memberLookup');
+const { startExpiryNotifier } = require('./services/expiryNotifier');
 
 const app = express();
 
 // ─── Middleware ───────────────────────────────────────────────────────────────
+const configuredOrigins = (process.env.CLIENT_URL || 'http://localhost:3000')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:3000',
+  origin: (origin, callback) => {
+    // Allow non-browser and same-origin requests with no Origin header.
+    if (!origin) {
+      return callback(null, true);
+    }
+
+    const allowedConfiguredOrigin = configuredOrigins.includes(origin);
+    const allowedLocalDevOrigin =
+      process.env.NODE_ENV !== 'production'
+      && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+
+    if (allowedConfiguredOrigin || allowedLocalDevOrigin) {
+      return callback(null, true);
+    }
+
+    return callback(new Error('Not allowed by CORS'));
+  },
   credentials: true,
 }));
 app.use(express.json());
@@ -25,6 +49,8 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 app.use('/api/auth', authRoutes);
 app.use('/api/medicines', medicineRoutes);
 app.use('/api/prescriptions', prescriptionRoutes);
+app.use('/api/members', memberRoutes);
+app.use('/api/member-lookup', memberLookupRoutes);
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -55,6 +81,7 @@ mongoose
     app.listen(PORT, () => {
       console.log(`🚀 PharmaCare server running on http://localhost:${PORT}`);
     });
+    startExpiryNotifier();
   })
   .catch((err) => {
     console.error('❌ MongoDB connection failed:', err.message);
