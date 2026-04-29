@@ -21,21 +21,17 @@ const configuredOrigins = (process.env.CLIENT_URL || 'http://localhost:3000')
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow non-browser and same-origin requests with no Origin header.
-    if (!origin) {
+    if (!origin) return callback(null, true);
+
+    // allow localhost + any vercel deployment
+    if (
+      origin.includes("localhost") ||
+      origin.includes("vercel.app")
+    ) {
       return callback(null, true);
     }
 
-    const allowedConfiguredOrigin = configuredOrigins.includes(origin);
-    const allowedLocalDevOrigin =
-      process.env.NODE_ENV !== 'production'
-      && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
-
-    if (allowedConfiguredOrigin || allowedLocalDevOrigin) {
-      return callback(null, true);
-    }
-
-    return callback(new Error('Not allowed by CORS'));
+    return callback(null, false); // IMPORTANT: no error
   },
   credentials: true,
 }));
